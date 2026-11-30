@@ -15,10 +15,10 @@ if (!TEST_DATABASE_URL) {
 
 const pool = new Pool({ connectionString: TEST_DATABASE_URL });
 
-const migrationPath = path.join(
-  __dirname,
-  "../../src/db/migrations/005_analysis_runs_and_alerts.sql",
-);
+const migrationPaths = [
+  "005_analysis_runs_and_alerts.sql",
+  "006_extend_analysis_runs.sql",
+].map((file) => path.join(__dirname, "../../src/db/migrations", file));
 
 const analysisRepository = require("../../src/repositories/analysisRepository");
 
@@ -46,7 +46,9 @@ async function withSchema(fn) {
         deleted_at TIMESTAMPTZ
       );
     `);
-    await client.query(fs.readFileSync(migrationPath, "utf8"));
+    for (const migrationPath of migrationPaths) {
+      await client.query(fs.readFileSync(migrationPath, "utf8"));
+    }
     await fn(client);
   } finally {
     await client.query("ROLLBACK");
@@ -132,7 +134,8 @@ test("owner can read a saved run", async () => {
       client,
     });
 
-    assert.equal(found.userId, ownerId);
+    assert.equal(found.id, saved.runId);
+    assert.equal("userId" in found, false);
     assert.equal(found.datasetId, 42);
     assert.deepEqual(found.streams, streams);
     assert.deepEqual(found.request, settings);
@@ -228,8 +231,8 @@ test("a different user is refused", async () => {
           client,
         }),
       (err) => {
-        assert.equal(err.status, 403);
-        assert.equal(err.code, "FORBIDDEN");
+        assert.equal(err.status, 404);
+        assert.equal(err.code, "RUN_NOT_FOUND");
         return true;
       },
     );

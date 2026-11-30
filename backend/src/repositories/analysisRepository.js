@@ -48,41 +48,50 @@ function toAlert(row) {
   };
 }
 
+const iso = (value) => (value == null ? null : new Date(value).toISOString());
+
+// The stored result is the Analytics envelope (ENG-02 rule 1). Runs saved
+// before result was stored fall back to the alert rows.
+function storedResult(row, alerts) {
+  const result = row.result || {};
+  if (Array.isArray(result.alerts)) return result;
+  return {
+    status: row.status || "success",
+    generated_at: iso(row.generated_at),
+    alerts: alerts.map(toAlert),
+    summary: { processed_items: null, alert_count: alerts.length },
+    errors: [],
+  };
+}
+
 function toSummary(row, alerts) {
-  const settings = row.settings || {};
+  const result = storedResult(row, alerts);
+  const resultAlerts = result.alerts || [];
+  const request = row.request && Object.keys(row.request).length ? row.request : row.settings || {};
   return {
     id: row.id,
-    userId: row.user_id,
     datasetId: row.dataset_id,
     datasetName: row.dataset_name,
     datasetDeleted: row.dataset_deleted,
-    status: "success",
-    streams: row.streams,
-    modelMetric: settings.model ? settings.model.metric : null,
-    processedItems: null,
-    alertCount: alerts.length,
-    alertCountByType: countByType(alerts),
-    highestSeverity: highestSeverity(alerts),
-    generatedAt: null,
-    createdAt: row.created_at.toISOString(),
+    status: result.status || row.status || "success",
+    streams: Array.isArray(row.streams) ? row.streams : [],
+    modelMetric: request.model ? request.model.metric ?? null : null,
+    processedItems: result.summary?.processed_items ?? null,
+    alertCount: result.summary?.alert_count ?? resultAlerts.length,
+    alertCountByType: countByType(resultAlerts),
+    highestSeverity: highestSeverity(resultAlerts),
+    generatedAt: result.generated_at ?? iso(row.generated_at),
+    createdAt: iso(row.created_at),
   };
 }
 
 function toDetail(row, alerts) {
+  const request = row.request && Object.keys(row.request).length ? row.request : row.settings || {};
   return {
     ...toSummary(row, alerts),
-    contractVersion: "0.1",
-    request: row.settings,
-    result: {
-      status: "success",
-      generated_at: null,
-      alerts: alerts.map(toAlert),
-      summary: {
-        processed_items: null,
-        alert_count: alerts.length,
-      },
-      errors: [],
-    },
+    contractVersion: row.contract_version || "0.1",
+    request,
+    result: storedResult(row, alerts),
   };
 }
 
@@ -96,9 +105,10 @@ async function loadAlerts(client, runId) {
 }
 
 const RUN_COLUMNS = `
-  r.id, r.user_id, r.dataset_id, r.streams, r.settings, r.created_at,
-  d.name AS dataset_name, d.created_by,
-  (d.deleted_at IS NOT NULL) AS dataset_deleted
+  r.id, r.user_id, r.dataset_id, r.streams, r.settings, r.request, r.result,
+  r.status, r.contract_version, r.generated_at, r.created_at,
+  COALESCE(r.dataset_name, d.name) AS dataset_name,
+  (d.deleted_at IS NOT NULL OR (r.dataset_id IS NULL AND r.dataset_name IS NOT NULL)) AS dataset_deleted
 `;
 
 class AnalysisRepository {
@@ -110,7 +120,7 @@ class AnalysisRepository {
     settings = {},
     request = {},
     result = {},
-    status,
+    status = "success",
     contractVersion = null,
     generatedAt = null,
     alerts = [],
@@ -244,8 +254,8 @@ class AnalysisRepository {
       client,
       `SELECT ${RUN_COLUMNS}
        FROM analysis_runs r
-       JOIN datasets d ON d.id = r.dataset_id
-       WHERE d.created_by = $1
+       LEFT JOIN datasets d ON d.id = r.dataset_id
+       WHERE r.user_id = $1
        ${datasetClause}
        ORDER BY r.created_at DESC, r.id DESC
        LIMIT 1`,
@@ -268,13 +278,13 @@ class AnalysisRepository {
       datasetClause = `AND r.dataset_id = $${params.length}`;
     }
 
-    const where = `WHERE d.created_by = $1 ${datasetClause}`;
+    const where = `WHERE r.user_id = $1 ${datasetClause}`;
 
     const countResult = await runQuery(
       client,
       `SELECT COUNT(*)::int AS total
        FROM analysis_runs r
-       JOIN datasets d ON d.id = r.dataset_id
+       LEFT JOIN datasets d ON d.id = r.dataset_id
        ${where}`,
       params,
     );
@@ -288,7 +298,7 @@ class AnalysisRepository {
       client,
       `SELECT ${RUN_COLUMNS}
        FROM analysis_runs r
-       JOIN datasets d ON d.id = r.dataset_id
+       LEFT JOIN datasets d ON d.id = r.dataset_id
        ${where}
        ORDER BY r.created_at DESC, r.id DESC
        LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`,
@@ -298,9 +308,7 @@ class AnalysisRepository {
     const items = [];
     for (const row of result.rows) {
       const alerts = await loadAlerts(client, row.id);
-      const summary = toSummary(row, alerts);
-      delete summary.userId;
-      items.push(summary);
+      items.push(toSummary(row, alerts));
     }
 
     return { items, page, pageSize, totalItems, totalPages };
@@ -311,19 +319,17 @@ class AnalysisRepository {
       client,
       `SELECT ${RUN_COLUMNS}
        FROM analysis_runs r
-       JOIN datasets d ON d.id = r.dataset_id
-       WHERE r.id = $1`,
-      [runId],
+       LEFT JOIN datasets d ON d.id = r.dataset_id
+       WHERE r.id = $1 AND r.user_id = $2`,
+      [runId, userId],
     );
 
+    // ENG-02 rule 4: another user's run is 404, so its existence is not revealed.
     if (result.rows.length === 0) {
       throw repositoryError("RUN_NOT_FOUND", 404, "Analysis run not found");
     }
 
     const row = result.rows[0];
-    if (row.created_by !== userId && role !== "admin") {
-      throw repositoryError("FORBIDDEN", 403, "You cannot view this analysis.");
-    }
 
     const alerts = await loadAlerts(client, row.id);
     return toDetail(row, alerts);
