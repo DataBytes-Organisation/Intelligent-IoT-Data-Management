@@ -104,6 +104,7 @@ export const getSensorData = async (datasetId, options = {}) => {
   // These fields are metadata,
   // not actual sensor streams
   let streams = [];
+  let datasetName = null;
 
   try {
     const detailsResponse = await authenticatedFetch(
@@ -112,6 +113,7 @@ export const getSensorData = async (datasetId, options = {}) => {
 
     if (detailsResponse.ok) {
       const details = await detailsResponse.json();
+      datasetName = details.name || null;
 
       if (Array.isArray(details.mappings)) {
         streams = details.mappings.map((mapping) => ({
@@ -164,6 +166,7 @@ export const getSensorData = async (datasetId, options = {}) => {
 
   return {
     dataset: datasetId,
+    datasetName,
 
     rowCount: rows.length,
 

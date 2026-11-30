@@ -9,19 +9,7 @@ import {
 } from "recharts";
 import { getChartColor } from "../utils/chartColors.js";
 import SensorReadingDot from "./SensorReadingDot.jsx";
-
-const formatTimestamp = (timestamp) => {
-  const date = new Date(timestamp);
-
-  if (Number.isNaN(date.getTime())) {
-    return timestamp;
-  }
-
-  return date.toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
+import { makeAxisFormatter } from "../utils/timeAxis.js";
 
 const AnalyticsMiniChart = ({
   data,
@@ -70,7 +58,7 @@ const AnalyticsMiniChart = ({
 
           <XAxis
             dataKey="created_at"
-            tickFormatter={formatTimestamp}
+            tickFormatter={makeAxisFormatter(data)}
             tick={{
               fill: "#64748b",
               fontSize: 10,

@@ -93,11 +93,7 @@
    ========================================================= */
 
 .controls-panel {
-  background: #ffffff;
-  border: none;
-  border-radius: 12px;
-  padding: 22px 20px 20px;
-  box-shadow: none;
+  /* Same card look as the other dashboard sections */
   position: relative;
   min-height: 0;
 }
@@ -798,8 +794,7 @@
   }
 
   .controls-panel {
-    padding: 18px;
-    border-radius: 12px;
+    padding: 1rem;
   }
 
   .controls-row {
@@ -1572,4 +1567,10 @@
 .saved-run-banner--error {
   background: #fef2f2;
   border-color: #fecaca;
+}
+
+.calendar-icon,
+.refresh-icon {
+  flex: 0 0 auto;
+  vertical-align: middle;
 }

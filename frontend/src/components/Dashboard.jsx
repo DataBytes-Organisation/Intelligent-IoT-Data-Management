@@ -23,7 +23,7 @@ import { useApiResponseMonitor } from "../hooks/useApiResponseMonitor";
 import { getAnalysisRun } from '../services/analysisHistoryService.js';
 import { ANALYSIS_HISTORY_PATH } from '../utils/analysisHistoryRoutes.js';
 
-const Dashboard = ({ datasetId, runId = null }) => {
+const Dashboard = ({ datasetId, runId = null, onDatasetName }) => {
   const navigate = useNavigate();
   // --- ALL HOOKS FIRST ---
   const { data: sensorData, loading, error, isEmpty, isValid } = useSensorData(datasetId);
@@ -47,6 +47,10 @@ const Dashboard = ({ datasetId, runId = null }) => {
       return entry;
     });
   }, [sensorData]);
+
+  useEffect(() => {
+    if (sensorData?.datasetName) onDatasetName?.(sensorData.datasetName);
+  }, [sensorData, onDatasetName]);
 
   const streamNames = useStreamNames(data);
   
@@ -199,7 +203,9 @@ const Dashboard = ({ datasetId, runId = null }) => {
         "15min": 15 * 60 * 1000,
         "1h": 60 * 60 * 1000,
         "6h": 6 * 60 * 60 * 1000,
-        "24h": 24 * 60 * 60 * 1000
+        "24h": 24 * 60 * 60 * 1000,
+        "7d": 7 * 24 * 60 * 60 * 1000,
+        "30d": 30 * 24 * 60 * 60 * 1000
       };
 
       const duration = ranges[relativeRange] || 0;
@@ -265,7 +271,8 @@ const Dashboard = ({ datasetId, runId = null }) => {
 
   const formatTimeRange = (start, end, mode, range) => {
     if (mode === "relative") {
-      return `Last ${range}`;
+      const names = { "5min": "5 minutes", "15min": "15 minutes", "1h": "1 hour", "6h": "6 hours", "24h": "24 hours", "7d": "7 days", "30d": "30 days" };
+      return `Last ${names[range] || range}`;
     }
 
     const startDate = new Date(start);
@@ -437,7 +444,7 @@ const Dashboard = ({ datasetId, runId = null }) => {
           </li>
 
           <li>
-            Use Time Range to analyse a specific absolute period or a relative period such as the last 5 minutes, 15 minutes, 1 hour, 6 hours, or 24 hours.
+            Use Time Range to analyse a specific absolute period or a relative period such as the last 5 minutes, 15 minutes, 1 hour, 6 hours, 24 hours, 7 days or 30 days.
 
           </li>
 
@@ -571,9 +578,10 @@ const Dashboard = ({ datasetId, runId = null }) => {
                 className="time-range-button"
                 onClick={() => setShowTimePanel((prev) => !prev)}
               >
-                <span className="calendar-icon">
-                  ▣
-                </span>
+                <svg className="calendar-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
+                  <path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
 
                 <span className="time-range-text">
                   {finalStartTime && finalEndTime
@@ -622,9 +630,9 @@ const Dashboard = ({ datasetId, runId = null }) => {
               className="refresh-control-button"
               onClick={handleRefresh}
             >
-              <span className="refresh-icon">
-                ⟳
-              </span>
+              <svg className="refresh-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
 
               <span>
                 Reset
