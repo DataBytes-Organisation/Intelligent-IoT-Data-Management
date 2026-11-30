@@ -1,4 +1,4 @@
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { useAnalysisHistory } from '../hooks/useAnalysisHistory';
 import { HISTORY_PAGE_SIZE } from '../services/analysisHistoryService';
 import { ANALYSIS_HISTORY_PATH } from '../utils/analysisHistoryRoutes';
@@ -21,7 +21,7 @@ function datasetName(name, id) {
   return id === null ? 'Direct data batch' : `Dataset #${id}`;
 }
 
-function HistoryShell({ title, description, children }) {
+export function HistoryShell({ title, description, children }) {
   return (
     <div className="dashboard-page-shell analysis-history">
       <header className="dashboard-page-hero analysis-history__hero">
@@ -215,19 +215,6 @@ export default function AnalysisHistoryPage() {
           </div>
         )}
       </section>
-    </HistoryShell>
-  );
-}
-
-export function AnalysisRunPlaceholder() {
-  const { search } = useLocation();
-  return (
-    <HistoryShell title="Analysis run" description="Saved run details are coming soon.">
-      <div className="analysis-history__panel analysis-history__state">
-        <Link className="analysis-history__link" to={{ pathname: ANALYSIS_HISTORY_PATH, search }}>
-          Back to Analysis History
-        </Link>
-      </div>
     </HistoryShell>
   );
 }

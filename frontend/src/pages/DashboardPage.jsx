@@ -1,11 +1,13 @@
 // pages/DashboardPage.jsx
 
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import Dashboard from "../components/Dashboard";
 import "./DashboardPage.css";
 
 const DashboardPage = () => {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const runId = searchParams.get("run");
 
   return (
     <main className="dashboard-page-shell">
@@ -18,7 +20,7 @@ const DashboardPage = () => {
         </p>
       </section>
 
-      <Dashboard datasetId={id} />
+      <Dashboard datasetId={id} runId={runId} />
     </main>
   );
 };

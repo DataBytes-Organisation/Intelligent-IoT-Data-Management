@@ -199,8 +199,9 @@ test('returns to sign-in when the history request stays unauthorized after refre
 
 test('hands the run UUID to FE-02 and restores the history query on return', async ({ page }) => {
   await routeHistory(page);
-  await page.route(/\/api\/analysis\/runs\/[^/]+$/, () => {
-    throw new Error('The FE-01 handoff must not request run details');
+  await page.route(/\/api\/analysis\/runs\/[^/]+$/, (route) => {
+    expect(new URL(route.request().url()).pathname).toBe(`/api/analysis/runs/${deletedRun.id}`);
+    return route.fulfill({ json: { ...historyFixture('run_detail_with_alerts'), ...deletedRun } });
   });
   const query = '?pageSize=2&page=2';
   await page.goto(`${historyPath}${query}`);

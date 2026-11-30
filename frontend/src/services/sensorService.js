@@ -116,6 +116,8 @@ export const getSensorData = async (datasetId, options = {}) => {
       if (Array.isArray(details.mappings)) {
         streams = details.mappings.map((mapping) => ({
           id: mapping.storageField,
+          // Logical metric name used by Analytics and saved runs.
+          source: mapping.sourceField || null,
           name:
             mapping.displayName ||
             mapping.name ||
