@@ -5,7 +5,7 @@ import React, {
   useEffect,
   useRef,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useSensorData } from '../hooks/useSensorData.js';
 import { useFilteredData } from '../hooks/useFilteredData.js';
 import { useStreamNames } from '../hooks/useStreamNames.js';
@@ -20,8 +20,10 @@ import TimeRangePanel from './TimeRangePanel.jsx';
 import { runAnalysis } from '../services/analysisService.js';
 import AnalysisSummary from './AnalysisSummary.jsx';
 import { useApiResponseMonitor } from "../hooks/useApiResponseMonitor";
+import { getAnalysisRun } from '../services/analysisHistoryService.js';
+import { ANALYSIS_HISTORY_PATH } from '../utils/analysisHistoryRoutes.js';
 
-const Dashboard = ({ datasetId }) => {
+const Dashboard = ({ datasetId, runId = null }) => {
   const navigate = useNavigate();
   // --- ALL HOOKS FIRST ---
   const { data: sensorData, loading, error, isEmpty, isValid } = useSensorData(datasetId);
@@ -99,6 +101,50 @@ const Dashboard = ({ datasetId }) => {
     setAnalysisError(null);
     setHasAnalysed(false);
   }, [datasetId, selectedStreams]);
+
+  // FE-02: reopen a saved run in this same view (?run=<runId>).
+  const [savedRun, setSavedRun] = useState(null);
+  const [savedRunError, setSavedRunError] = useState(null);
+  const [savedRunStreams, setSavedRunStreams] = useState(null);
+
+  useEffect(() => {
+    if (!runId) {
+      setSavedRun(null);
+      setSavedRunError(null);
+      return undefined;
+    }
+    const controller = new AbortController();
+    getAnalysisRun(runId, { signal: controller.signal })
+      .then((run) => { setSavedRun(run); setSavedRunError(null); })
+      .catch((err) => { if (!controller.signal.aborted) setSavedRunError(err); });
+    return () => controller.abort();
+  }, [runId]);
+
+  // Map the run's logical metric names (temperature) to this dataset's stream ids (field1).
+  useEffect(() => {
+    const streams = sensorData?.metadata?.streams;
+    if (!savedRun || !streams?.length) return;
+    const ids = savedRun.streams
+      .map((metric) => streams.find((stream) => stream.source === metric || stream.id === metric)?.id)
+      .filter(Boolean);
+    setSavedRunStreams(ids);
+    setSelectedStreams(ids);
+  }, [savedRun, sensorData]);
+
+  // Runs after the reset effect above, so the saved result stays on screen.
+  useEffect(() => {
+    if (!savedRun || !savedRunStreams) return;
+    if (savedRunStreams.join('|') !== selectedStreams.join('|')) return;
+    setAnalysisResult(savedRun.result);
+    setAnalysisError(null);
+    setHasAnalysed(true);
+  }, [savedRun, savedRunStreams, selectedStreams]);
+
+  const showingSavedRun = Boolean(
+    savedRun && savedRunStreams &&
+    savedRunStreams.join('|') === selectedStreams.join('|') &&
+    analysisResult === savedRun.result
+  );
 
   const intervals = ['5min', '15min', '1h', '6h'];
   const [selectedInterval, setSelectedInterval] = useState(intervals[0]);
@@ -642,6 +688,26 @@ const Dashboard = ({ datasetId }) => {
           </div>
         )}
       </section>
+
+      {savedRunError && (
+        <section className="dashboard-section saved-run-banner saved-run-banner--error" role="alert">
+          <strong>This saved run could not be opened.</strong>
+          <Link to={ANALYSIS_HISTORY_PATH}>Back to Analysis History</Link>
+        </section>
+      )}
+
+      {showingSavedRun && (
+        <section className="dashboard-section saved-run-banner" aria-live="polite">
+          <div>
+            <strong>Saved run from {new Date(savedRun.createdAt).toLocaleString()}</strong>
+            <span>
+              The summary, timeline markers and relationship changes below are the saved result.
+              Press Run Analysis to analyse the current data again.
+            </span>
+          </div>
+          <Link to={ANALYSIS_HISTORY_PATH}>Back to Analysis History</Link>
+        </section>
+      )}
 
       {/* Analysis Summary */}
 

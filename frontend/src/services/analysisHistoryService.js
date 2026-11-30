@@ -91,3 +91,37 @@ export async function listHistoryDatasets(signal) {
     incomplete: results.some((result) => result.status === 'rejected'),
   };
 }
+
+function isRunDetail(run) {
+  return isRunSummary(run) &&
+    run.result && typeof run.result === 'object' &&
+    Array.isArray(run.result.alerts);
+}
+
+// HIST-03: one saved run with its full Analytics result (ENG-02 section 5.3).
+export async function getAnalysisRun(runId, { signal } = {}) {
+  if (useMocks) {
+    const mock = runId === 'no-alerts'
+      ? await import('../mocks/analysisHistory/run_detail_no_alerts.json')
+      : await import('../mocks/analysisHistory/run_detail_with_alerts.json');
+    return mock.default;
+  }
+
+  let response;
+  try {
+    response = await authenticatedFetch(
+      `${apiBase}/analysis/runs/${encodeURIComponent(runId)}`,
+      { signal },
+      { refreshOnUnauthorized: true },
+    );
+  } catch (error) {
+    if (error.response?.status !== 401) throw error;
+    clearAccessToken();
+    throw new HistoryRequestError(401, error.response.data);
+  }
+
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new HistoryRequestError(response.status, body);
+  if (!isRunDetail(body)) throw new Error('Invalid analysis run response.');
+  return body;
+}

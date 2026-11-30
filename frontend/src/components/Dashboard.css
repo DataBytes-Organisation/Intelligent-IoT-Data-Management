@@ -1542,3 +1542,34 @@
   outline: 2px solid #2563eb;
   outline-offset: 2px;
 }
+
+/* FE-02: banner shown when a saved run is reopened from Analysis History */
+.saved-run-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.saved-run-banner div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.saved-run-banner span {
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.saved-run-banner a {
+  color: #2563eb;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.saved-run-banner--error {
+  background: #fef2f2;
+  border-color: #fecaca;
+}

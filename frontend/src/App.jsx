@@ -11,7 +11,8 @@ import DeveloperMetricsPage from "./pages/DeveloperMetricsPage";
 import RegistrationPage from "./pages/RegistrationPage";
 import ForgotPassword from "./pages/ForgotPassword";
 import AboutPage from "./pages/AboutPage";
-import AnalysisHistoryPage, { AnalysisRunPlaceholder } from "./pages/AnalysisHistoryPage";
+import AnalysisHistoryPage from "./pages/AnalysisHistoryPage";
+import AnalysisRunPage from "./pages/AnalysisRunPage";
 import { ANALYSIS_HISTORY_PATH, ANALYSIS_RUN_PATH } from "./utils/analysisHistoryRoutes";
 
 function App() {
@@ -47,7 +48,7 @@ function App() {
           element={
             <ProtectedRoute>
               <Layout>
-                <AnalysisRunPlaceholder />
+                <AnalysisRunPage />
               </Layout>
             </ProtectedRoute>
           }
