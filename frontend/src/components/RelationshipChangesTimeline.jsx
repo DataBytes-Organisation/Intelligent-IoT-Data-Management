@@ -44,6 +44,13 @@ const formatAxisTime = (
     const oneDay = 24 * 60 * 60 * 1000;
     const range = timelineEnd - timelineStart;
 
+    if (range > 3 * oneDay) {
+        return date.toLocaleDateString([], {
+            day: "numeric",
+            month: "short",
+        });
+    }
+
     if (range > oneDay) {
         return date.toLocaleString([], {
             day: "numeric",
@@ -185,9 +192,17 @@ const RelationshipChangesTimeline = ({
         } else if (duration <= 30 * day) {
             // 3-day intervals
             interval = 3 * day;
-        } else {
+        } else if (duration <= 60 * day) {
             // 7-day intervals
             interval = 7 * day;
+        } else {
+            // Long replays (months): 14-day intervals keep labels apart
+            interval = 14 * day;
+        }
+
+        // Never more than about 8 labels, so they do not overlap.
+        if (duration / interval > 8) {
+            interval = Math.ceil(duration / 8 / day) * day;
         }
 
         const ticks = [];

@@ -12,13 +12,16 @@ import {
 import { getChartColor } from "../utils/chartColors.js";
 import { parseSensorReading } from "../utils/sensorReading.js";
 import SensorReadingDot from "./SensorReadingDot.jsx";
+import { makeAxisFormatter } from "../utils/timeAxis.js";
 
 const formatTimestamp = (timestamp) => {
   const date = new Date(timestamp);
 
   return Number.isNaN(date.getTime())
     ? timestamp
-    : date.toLocaleTimeString([], {
+    : date.toLocaleString([], {
+        day: 'numeric',
+        month: 'short',
         hour: '2-digit',
         minute: '2-digit',
       });
@@ -444,9 +447,7 @@ const Chart = ({
           <XAxis
             dataKey="created_at"
             minTickGap={30}
-            tickFormatter={
-              formatTimestamp
-            }
+            tickFormatter={makeAxisFormatter(data)}
             tick={{
               fill: '#64748b',
               fontSize: 12,
