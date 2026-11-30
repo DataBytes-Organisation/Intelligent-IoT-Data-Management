@@ -47,12 +47,10 @@ async function ensureWeatherDataset({ datasetName, ownerId }) {
   return datasetId;
 }
 
-async function nextEntryId(datasetId) {
-  const result = await pool.query(
-    "SELECT COALESCE(MAX(entry_id), 0)::int AS last FROM timeseries WHERE dataset_id = $1",
-    [datasetId],
-  );
-  return result.rows[0].last + 1;
+// One row per reading time: the entry_id is the reading's Unix time in
+// seconds, so replaying the same file again adds nothing twice.
+function entryIdFor(createdAt) {
+  return Math.floor(Date.parse(createdAt) / 1000);
 }
 
 // Returns { createdAt, fields } or throws with a short reason.
@@ -84,7 +82,6 @@ async function startMqttIngestion() {
   }
 
   const datasetId = await ensureWeatherDataset(settings);
-  let entryId = await nextEntryId(datasetId);
   // Messages are stored one at a time, in arrival order.
   let queue = Promise.resolve();
 
@@ -98,8 +95,7 @@ async function startMqttIngestion() {
     queue = queue.then(async () => {
       try {
         const { createdAt, fields } = parseMessage(payload);
-        await timeseriesRepository.insertWideRow(datasetId, createdAt, entryId, fields);
-        entryId += 1;
+        await timeseriesRepository.insertWideRow(datasetId, createdAt, entryIdFor(createdAt), fields);
       } catch (error) {
         console.error(`MQTT: rejected message on ${topic}: ${error.message}`);
       }
@@ -108,4 +104,4 @@ async function startMqttIngestion() {
   return client;
 }
 
-module.exports = { startMqttIngestion, parseMessage, WEATHER_MAPPINGS };
+module.exports = { startMqttIngestion, parseMessage, entryIdFor, WEATHER_MAPPINGS };

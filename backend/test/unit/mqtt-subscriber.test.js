@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { parseMessage, WEATHER_MAPPINGS } = require("../../src/ingestion/mqttSubscriber");
+const { parseMessage, entryIdFor, WEATHER_MAPPINGS } = require("../../src/ingestion/mqttSubscriber");
 
 const message = (body) => Buffer.from(JSON.stringify(body));
 
@@ -30,4 +30,10 @@ test("weather fields map to logical metric names", () => {
     WEATHER_MAPPINGS.map((mapping) => mapping.sourceField),
     ["temperature", "humidity", "pressure", "wind_speed"],
   );
+});
+
+test("the same reading time always gets the same entry_id", () => {
+  assert.equal(entryIdFor("2026-09-01T00:00:00Z"), 1788220800);
+  assert.equal(entryIdFor("2026-09-01T00:00:00.000Z"), entryIdFor("2026-09-01T00:00:00Z"));
+  assert.notEqual(entryIdFor("2026-09-01T01:00:00Z"), entryIdFor("2026-09-01T00:00:00Z"));
 });
