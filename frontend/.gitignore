@@ -28,3 +28,6 @@ dist-ssr
 
 test-results/
 playwright-report/
+
+# Vite dependency cache (created by npm run dev, machine specific)
+.vite/
