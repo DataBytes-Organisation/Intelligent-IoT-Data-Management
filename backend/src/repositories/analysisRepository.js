@@ -67,7 +67,10 @@ function storedResult(row, alerts) {
 function toSummary(row, alerts) {
   const result = storedResult(row, alerts);
   const resultAlerts = result.alerts || [];
-  const request = row.request && Object.keys(row.request).length ? row.request : row.settings || {};
+  const request =
+    row.request && Object.keys(row.request).length
+      ? row.request
+      : row.settings || {};
   return {
     id: row.id,
     datasetId: row.dataset_id,
@@ -75,7 +78,7 @@ function toSummary(row, alerts) {
     datasetDeleted: row.dataset_deleted,
     status: result.status || row.status || "success",
     streams: Array.isArray(row.streams) ? row.streams : [],
-    modelMetric: request.model ? request.model.metric ?? null : null,
+    modelMetric: request.model ? (request.model.metric ?? null) : null,
     processedItems: result.summary?.processed_items ?? null,
     alertCount: result.summary?.alert_count ?? resultAlerts.length,
     alertCountByType: countByType(resultAlerts),
@@ -86,7 +89,10 @@ function toSummary(row, alerts) {
 }
 
 function toDetail(row, alerts) {
-  const request = row.request && Object.keys(row.request).length ? row.request : row.settings || {};
+  const request =
+    row.request && Object.keys(row.request).length
+      ? row.request
+      : row.settings || {};
   return {
     ...toSummary(row, alerts),
     contractVersion: row.contract_version || "0.1",
@@ -123,6 +129,7 @@ class AnalysisRepository {
     status = "success",
     contractVersion = null,
     generatedAt = null,
+    scheduledFor = null,
     alerts = [],
     client: providedClient,
   }) {
@@ -146,9 +153,10 @@ class AnalysisRepository {
             result,
             status,
             contract_version,
-            generated_at
+            generated_at,
+            scheduled_for
           )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          RETURNING id`,
         [
           userId,
@@ -161,6 +169,7 @@ class AnalysisRepository {
           status,
           contractVersion,
           generatedAt,
+          scheduledFor,
         ],
       );
 
@@ -241,7 +250,20 @@ class AnalysisRepository {
       }
     }
   }
+  async hasScheduledRun({ userId, datasetId, scheduledFor, client }) {
+    const result = await runQuery(
+      client,
+      `SELECT 1
+     FROM analysis_runs
+     WHERE user_id = $1
+       AND dataset_id = $2
+       AND scheduled_for = $3
+     LIMIT 1`,
+      [userId, datasetId, scheduledFor],
+    );
 
+    return result.rows.length > 0;
+  }
   async findLatestRun({ userId, datasetId, client }) {
     const params = [userId];
     let datasetClause = "";

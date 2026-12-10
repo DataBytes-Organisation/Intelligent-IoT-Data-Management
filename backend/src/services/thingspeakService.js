@@ -1,23 +1,23 @@
-const thingspeakRepository = require('../repositories/thingspeakRepository');
-const pool = require('../db/pool');
-const TimeseriesRepository = require('../repositories/timeseriesRepository');
-const datasetRepository = require('../repositories/datasetRepository');
-const { mappingsForChannel } = require('./thingSpeakFieldMappings');
+const thingspeakRepository = require("../repositories/thingspeakRepository");
+const pool = require("../db/pool");
+const TimeseriesRepository = require("../repositories/timeseriesRepository");
+const datasetRepository = require("../repositories/datasetRepository");
+const { mappingsForChannel } = require("./thingSpeakFieldMappings");
 
 const timeseriesRepository = new TimeseriesRepository();
 const THINGSPEAK_DATASET_NAME =
-  process.env.THINGSPEAK_DATASET_NAME || 'thingspeak-live';
+  process.env.THINGSPEAK_DATASET_NAME || "thingspeak-live";
 
 function configuredChannelId() {
-  const channelId = String(process.env.THINGSPEAK_CHANNEL_ID || '').trim();
+  const channelId = String(process.env.THINGSPEAK_CHANNEL_ID || "").trim();
 
   if (!channelId) {
-    throw new Error('THINGSPEAK_CHANNEL_ID is missing in .env');
+    throw new Error("THINGSPEAK_CHANNEL_ID is missing in .env");
   }
 
   if (!mappingsForChannel(channelId)) {
     throw new Error(
-      `No Backend field mapping is configured for ThingSpeak channel ${channelId}`
+      `No Backend field mapping is configured for ThingSpeak channel ${channelId}`,
     );
   }
 
@@ -29,18 +29,18 @@ async function getThingSpeakDatasetOwnerId() {
 
   if (!ownerId) {
     throw new Error(
-      'THINGSPEAK_DATASET_OWNER_ID is required to store a ThingSpeak dataset.'
+      "THINGSPEAK_DATASET_OWNER_ID is required to store a ThingSpeak dataset.",
     );
   }
 
   const ownerResult = await pool.query(
-    'SELECT id FROM auth_users WHERE id = $1',
-    [ownerId]
+    "SELECT id FROM auth_users WHERE id = $1",
+    [ownerId],
   );
 
   if (ownerResult.rows.length === 0) {
     throw new Error(
-      'THINGSPEAK_DATASET_OWNER_ID must reference an existing auth_users record. Run npm run migrate:thingspeak-owner first.'
+      "THINGSPEAK_DATASET_OWNER_ID must reference an existing auth_users record. Run npm run migrate:thingspeak-owner first.",
     );
   }
 
@@ -58,7 +58,7 @@ async function ensureThingSpeakDataset(channelId = configuredChannelId()) {
        updated_by = EXCLUDED.updated_by,
        updated_at = CURRENT_TIMESTAMP
      RETURNING id`,
-    [THINGSPEAK_DATASET_NAME, ownerId]
+    [THINGSPEAK_DATASET_NAME, ownerId],
   );
 
   const dataset = datasetResult.rows[0];
@@ -70,7 +70,6 @@ async function ensureThingSpeakDataset(channelId = configuredChannelId()) {
 
   return dataset;
 }
-
 
 const getThingSpeakFeeds = async () => {
   //const rawData = await thingspeakRepository.getMockThingSpeakData();
@@ -130,7 +129,10 @@ const saveThingSpeakRawDataToDatabase = async (rawData) => {
 
   const configuredChannel = configuredChannelId();
   const responseChannel = rawData?.channel?.id;
-  if (responseChannel !== undefined && String(responseChannel) !== configuredChannel) {
+  if (
+    responseChannel !== undefined &&
+    String(responseChannel) !== configuredChannel
+  ) {
     throw new Error(
       `ThingSpeak response channel ${responseChannel} does not match configured channel ${configuredChannel}`,
     );
@@ -140,21 +142,21 @@ const saveThingSpeakRawDataToDatabase = async (rawData) => {
   const datasetId = dataset.id;
 
   const metricKeys = Object.keys(feeds[0]).filter((key) =>
-    key.startsWith('field')
+    key.startsWith("field"),
   );
 
   let savedCount = 0;
 
   for (const feed of feeds) {
     const fields = Object.fromEntries(
-      metricKeys.map((key) => [key, feed[key] ?? null])
+      metricKeys.map((key) => [key, feed[key] ?? null]),
     );
 
     await timeseriesRepository.insertWideRow(
       datasetId,
       feed.created_at,
       feed.entry_id,
-      fields
+      fields,
     );
 
     savedCount += 1;
@@ -169,8 +171,7 @@ const THINGSPEAK_POLL_INTERVAL_MS =
 let latestThingSpeakData = null;
 let isThingSpeakPollingStarted = false;
 
-const THINGSPEAK_MAX_RETRIES =
-  Number(process.env.THINGSPEAK_MAX_RETRIES) || 3;
+const THINGSPEAK_MAX_RETRIES = Number(process.env.THINGSPEAK_MAX_RETRIES) || 3;
 
 const THINGSPEAK_RETRY_DELAY_MS =
   Number(process.env.THINGSPEAK_RETRY_DELAY_MS) || 2000;
@@ -189,7 +190,7 @@ const fetchThingSpeakWithRetry = async () => {
 
       console.warn(
         `ThingSpeak fetch attempt ${attempt} failed:`,
-        error.message
+        error.message,
       );
 
       if (attempt < THINGSPEAK_MAX_RETRIES) {
@@ -258,7 +259,7 @@ const startThingSpeakPolling = () => {
   console.log(
     "ThingSpeak polling started. Interval:",
     THINGSPEAK_POLL_INTERVAL_MS,
-    "ms"
+    "ms",
   );
 
   pollThingSpeakData();

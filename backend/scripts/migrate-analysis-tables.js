@@ -6,6 +6,7 @@ async function runMigration() {
   const migrationFiles = [
     "005_analysis_runs_and_alerts.sql",
     "006_extend_analysis_runs.sql",
+    "007_scheduled_analysis.sql",
   ];
 
   let client;
