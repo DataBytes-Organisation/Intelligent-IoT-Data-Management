@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS dataset_field_mappings (
   source_data_type TEXT NOT NULL
     CHECK (source_data_type IN ('number', 'text', 'datetime', 'boolean')),
   display_name TEXT NOT NULL,
+  unit TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_by UUID,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

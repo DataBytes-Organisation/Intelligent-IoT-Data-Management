@@ -711,7 +711,8 @@ The same **10 MiB** JSON-body and **10,000-row** CSV upload limits apply.
       "sourceField": "AirTemperature",
       "storageField": "field1",
       "sourceDataType": "number",
-      "displayName": "Temperature"
+      "displayName": "Temperature",
+      "unit": "°C"
     }
   ],
   "createdBy": "4c7c77b9-2bb8-4a3e-9b7a-4a66782e9dd6",
@@ -727,7 +728,7 @@ The same **10 MiB** JSON-body and **10,000-row** CSV upload limits apply.
 | Dataset does not exist               | `404` / `{ "error": "Dataset not found" }`                     |
 | Database failure                     | `500` / `{ "error": "Failed to load dataset" }`                |
 
-`timestampField` is the source CSV header used to write `timeseries.created_at`; it can be `null` for legacy datasets created before this field was saved. `mappings` is always an array. Each item contains the saved `sourceField`, `storageField`, `sourceDataType`, and `displayName`; items are ordered by `storageField`.
+`timestampField` is the source CSV header used to write `timeseries.created_at`; it can be `null` for legacy datasets created before this field was saved. `mappings` is always an array. Each item contains the saved `sourceField`, `storageField`, `sourceDataType`, `displayName`, and `unit`; items are ordered by `storageField`. `unit` is the display unit for that metric (for example `°C`, `%`, `hPa`, `km/h`) and may be `null` when unknown. Frontend must not invent units from stream names.
 
 ### 6.13 DATA-05 - DELETE /api/datasets/:id
 

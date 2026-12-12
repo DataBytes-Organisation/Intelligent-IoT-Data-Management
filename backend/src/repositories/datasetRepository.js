@@ -89,7 +89,8 @@ class DatasetRepository {
                 'sourceField', m.source_field,
                 'storageField', m.storage_field,
                 'sourceDataType', m.source_data_type,
-                'displayName', m.display_name
+                'displayName', m.display_name,
+                'unit', m.unit
               )
               ORDER BY m.storage_field
             )
@@ -130,7 +131,8 @@ class DatasetRepository {
   async ensureSystemMappings(datasetId, mappings) {
     const existing = await db.query(
       `SELECT source_field AS "sourceField", storage_field AS "storageField",
-              source_data_type AS "sourceDataType", display_name AS "displayName"
+              source_data_type AS "sourceDataType", display_name AS "displayName",
+              unit
        FROM dataset_field_mappings
        WHERE dataset_id = $1
        ORDER BY storage_field ASC`,
@@ -141,8 +143,9 @@ class DatasetRepository {
       storageField: mapping.storageField,
       sourceDataType: "number",
       displayName: mapping.displayName,
+      unit: mapping.unit ?? null,
     }));
-    const mappingsAlreadyMatch =
+    const structureMatches =
       existing.rows.length === expected.length &&
       existing.rows.every((mapping, index) =>
         mapping.sourceField === expected[index].sourceField &&
@@ -150,8 +153,13 @@ class DatasetRepository {
         mapping.sourceDataType === expected[index].sourceDataType &&
         mapping.displayName === expected[index].displayName,
       );
+    const mappingsAlreadyMatch =
+      structureMatches &&
+      existing.rows.every(
+        (mapping, index) => (mapping.unit ?? null) === expected[index].unit,
+      );
     if (mappingsAlreadyMatch) return false;
-    if (existing.rows.length) {
+    if (existing.rows.length && !structureMatches) {
       throw repositoryError(
         "THINGSPEAK_MAPPING_CONFLICT",
         409,
@@ -162,13 +170,31 @@ class DatasetRepository {
     const client = await db.connect();
     try {
       await client.query("BEGIN");
-      for (const mapping of mappings) {
-        await client.query(
-          `INSERT INTO dataset_field_mappings
-             (dataset_id, source_field, storage_field, source_data_type, display_name)
-           VALUES ($1, $2, $3, 'number', $4)`,
-          [datasetId, mapping.sourceField, mapping.storageField, mapping.displayName],
-        );
+      if (structureMatches) {
+        // Same metric layout; only backfill/update display units.
+        for (const mapping of expected) {
+          await client.query(
+            `UPDATE dataset_field_mappings
+             SET unit = $3, updated_at = CURRENT_TIMESTAMP
+             WHERE dataset_id = $1 AND storage_field = $2`,
+            [datasetId, mapping.storageField, mapping.unit],
+          );
+        }
+      } else {
+        for (const mapping of expected) {
+          await client.query(
+            `INSERT INTO dataset_field_mappings
+               (dataset_id, source_field, storage_field, source_data_type, display_name, unit)
+             VALUES ($1, $2, $3, 'number', $4, $5)`,
+            [
+              datasetId,
+              mapping.sourceField,
+              mapping.storageField,
+              mapping.displayName,
+              mapping.unit,
+            ],
+          );
+        }
       }
       await client.query("COMMIT");
       return true;
