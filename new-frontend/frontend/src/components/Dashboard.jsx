@@ -17,15 +17,22 @@ import './Dashboard.css';
 import Chart from './Chart.jsx';
 import RelationshipChangesTimeline from './RelationshipChangesTimeline.jsx';
 import TimeRangePanel from './TimeRangePanel.jsx';
-import { runAnalysis } from '../services/analysisService.js';
+import {
+  runAnalysis,
+  getAnalysisHistory,
+} from '../services/analysisService.js';
 import AnalysisSummary from './AnalysisSummary.jsx';
+import AnalysisHistory from './AnalysisHistory.jsx';
 import { useApiResponseMonitor } from "../hooks/useApiResponseMonitor";
 
 const Dashboard = ({ datasetId }) => {
   const navigate = useNavigate();
+
   // --- ALL HOOKS FIRST ---
+
   const { data: sensorData, loading, error, isEmpty, isValid } = useSensorData(datasetId);
-  const { serverStatus } = useApiResponseMonitor(datasetId); // while somebody is just looking at the normal dashboard, the measurements are already accumulating
+
+  const { serverStatus } = useApiResponseMonitor(datasetId);
 
   const data = useMemo(() => {
     if (!sensorData || !sensorData.rows) return [];
@@ -47,8 +54,9 @@ const Dashboard = ({ datasetId }) => {
   }, [sensorData]);
 
   const streamNames = useStreamNames(data);
-  
+
   // Keep Rimzim's new streamLabels feature
+
   const streamLabels = useMemo(() => {
     return Object.fromEntries(
       (sensorData?.metadata?.streams || []).map((stream) => [
@@ -71,18 +79,81 @@ const Dashboard = ({ datasetId }) => {
   const [analysisError, setAnalysisError] = useState(null);
   const [hasAnalysed, setHasAnalysed] = useState(false);
 
-  // redirect from line individual line chart, to general timeline, and highlight it
+  // Analysis History state
+
+  const [analysisHistory, setAnalysisHistory] = useState([]);
+  const historyRequestRef = useRef(0);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(null);
+
+  const [historyPagination, setHistoryPagination] = useState({
+    total: 0,
+    limit: 20,
+    offset: 0,
+  });
+
+  // redirect from individual line chart to general timeline, and highlight it
+
   const [focusedStream, setFocusedStream] = useState(null);
   const sensorTimelineRef = useRef(null);
 
   const handleInsightChartClick = useCallback((stream) => {
-  setFocusedStream(stream);
+    setFocusedStream(stream);
 
-  sensorTimelineRef.current?.scrollIntoView({
+    sensorTimelineRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "center",
     });
   }, []);
+
+  // Load Analysis History from backend
+
+  const loadAnalysisHistory = useCallback(async (offset = 0) => {
+    const requestId = ++historyRequestRef.current;
+
+    setHistoryLoading(true);
+    setHistoryError(null);
+
+    try {
+      const result = await getAnalysisHistory({
+        datasetId,
+        limit: historyPagination.limit,
+        offset,
+      });
+
+      if (requestId !== historyRequestRef.current) return;
+
+      setAnalysisHistory(
+        Array.isArray(result?.runs) ? result.runs : []
+      );
+
+      setHistoryPagination({
+        total: result?.pagination?.total ?? 0,
+        limit: result?.pagination?.limit ?? 20,
+        offset: result?.pagination?.offset ?? 0,
+      });
+
+    } catch (err) {
+      if (requestId !== historyRequestRef.current) return;
+
+      setHistoryError(err.message || "Unable to load analysis history.");
+
+    } finally {
+      if (requestId === historyRequestRef.current) {
+        setHistoryLoading(false);
+      }
+    }
+  }, [datasetId, historyPagination.limit]);
+
+  // Automatically load history when dashboard opens or dataset changes
+
+  useEffect(() => {
+    loadAnalysisHistory(0);
+
+    return () => {
+      historyRequestRef.current += 1;
+    };
+  }, [loadAnalysisHistory]);
 
   useEffect(() => {
     if (
@@ -93,7 +164,6 @@ const Dashboard = ({ datasetId }) => {
     }
   }, [focusedStream, selectedStreams]);
 
-
   useEffect(() => {
     setAnalysisResult(null);
     setAnalysisError(null);
@@ -101,6 +171,7 @@ const Dashboard = ({ datasetId }) => {
   }, [datasetId, selectedStreams]);
 
   const intervals = ['5min', '15min', '1h', '6h'];
+
   const [selectedInterval, setSelectedInterval] = useState(intervals[0]);
 
   const [showTimePanel, setShowTimePanel] = useState(false);
@@ -116,8 +187,13 @@ const Dashboard = ({ datasetId }) => {
     interval: selectedInterval
   });
 
-  const visibleStartTime = filteredData.length > 0 ? new Date(filteredData[0].created_at).getTime(): null;
-  const visibleEndTime = filteredData.length > 0 ? new Date(filteredData[filteredData.length - 1].created_at).getTime(): null;
+  const visibleStartTime = filteredData.length > 0
+    ? new Date(filteredData[0].created_at).getTime()
+    : null;
+
+  const visibleEndTime = filteredData.length > 0
+    ? new Date(filteredData[filteredData.length - 1].created_at).getTime()
+    : null;
 
   const streamCount = selectedStreams.length;
 
@@ -163,6 +239,7 @@ const Dashboard = ({ datasetId }) => {
     }
 
     setShowTimePanel(false);
+
   }, [
     timeMode,
     relativeRange,
@@ -172,28 +249,42 @@ const Dashboard = ({ datasetId }) => {
   ]);
 
   const handleRefresh = useCallback(() => {
-  // Clear selected streams
-  setSelectedStreams([]);
+    // Clear selected streams
 
-  // Reset interval
-  setSelectedInterval(intervals[0]);
+    setSelectedStreams([]);
 
-  // Clear time range selections
-  setSelectedTimeStart('');
-  setSelectedTimeEnd('');
-  setFinalStartTime(null);
-  setFinalEndTime(null);
+    // Reset interval
 
-  // Reset time range controls
-  setTimeMode("absolute");
-  setRelativeRange("5min");
-  setShowTimePanel(false);
+    setSelectedInterval(intervals[0]);
 
-  // Clear analysis results
-  setAnalysisResult(null);
-  setAnalysisError(null);
-  setHasAnalysed(false);
-}, []);
+    // Clear time range selections
+
+    setSelectedTimeStart('');
+    setSelectedTimeEnd('');
+    setFinalStartTime(null);
+    setFinalEndTime(null);
+
+    // Reset time range controls
+
+    setTimeMode("absolute");
+    setRelativeRange("5min");
+    setShowTimePanel(false);
+
+    // Clear analysis results
+
+    setAnalysisResult(null);
+    setAnalysisError(null);
+    setHasAnalysed(false);
+
+  }, []);
+
+  // Handle Analysis History pagination
+
+  const handleHistoryPageChange = useCallback((offset) => {
+    loadAnalysisHistory(offset);
+  }, [loadAnalysisHistory]);
+
+  // Run Analysis
 
   const handleRunAnalysis = useCallback(async () => {
     setAnalysisLoading(true);
@@ -205,17 +296,26 @@ const Dashboard = ({ datasetId }) => {
         datasetId,
         selectedStreams,
       });
+
       console.log('Analysis result:', result);
+
       setAnalysisResult(result);
       setHasAnalysed(true);
+
+      // Refresh history after a successful analysis
+
+      await loadAnalysisHistory(0);
+
     } catch (err) {
       setAnalysisResult(null);
       setAnalysisError(err);
       setHasAnalysed(true);
+
     } finally {
       setAnalysisLoading(false);
     }
-  }, [datasetId, selectedStreams]);
+
+  }, [datasetId, selectedStreams, loadAnalysisHistory]);
 
   const formatTimeRange = (start, end, mode, range) => {
     if (mode === "relative") {
@@ -227,8 +327,10 @@ const Dashboard = ({ datasetId }) => {
 
     /*
       If both dates are the same, show the compact Figma-style date.
+
       Example: August 24, 2025
     */
+
     if (startDate.toDateString() === endDate.toDateString()) {
       return startDate.toLocaleDateString("en-US", {
         month: "long",
@@ -253,6 +355,7 @@ const Dashboard = ({ datasetId }) => {
   };
 
   // --- CONDITIONAL RETURNS ---
+
   if (loading) {
     return (
       <div
@@ -364,6 +467,7 @@ const Dashboard = ({ datasetId }) => {
   }
 
   // --- REST OF THE COMPONENT ---
+
   return (
     <div className="dashboard-page">
 
@@ -387,27 +491,22 @@ const Dashboard = ({ datasetId }) => {
 
           <li>
             Use the Time Interval selector to change the rolling window used for the selected data.
-
           </li>
 
           <li>
             Use Time Range to analyse a specific absolute period or a relative period such as the last 5 minutes, 15 minutes, 1 hour, 6 hours, or 24 hours.
-
           </li>
 
           <li>
             The Analysis Summary reports unusual sensor readings and changes in relationships between selected streams.
-
           </li>
 
           <li>
             When two or more streams are selected, the Sensor Timeline uses a normalised view to make their patterns easier to compare.
-
           </li>
 
           <li>
             Relationship Changes highlights periods when the relationship between selected sensor pairs changes within the selected time range.
-
           </li>
         </ol>
 
@@ -424,15 +523,13 @@ const Dashboard = ({ datasetId }) => {
         </div>
       </section>
 
-      
+      {/* AVAILABLE STREAMS */}
 
-
-      {/* ✅ THIS IS THE FIXED SECTION THAT READS DIRECTLY FROM BACKEND ✅ */}
       <section className="dashboard-section stream-panel">
         <h3 className="section-title">Available Streams</h3>
+
         <div className="streams-container">
           {sensorData.metadata?.streams?.map((stream, index) => {
-            // ✅ USE THE EXACT SAME streamLabels FALLBACK AS THE DROPDOWN ✅
             const displayName = streamLabels[stream.id] || stream.id;
             const isSelected = selectedStreams.includes(stream.id);
 
@@ -443,10 +540,10 @@ const Dashboard = ({ datasetId }) => {
                   : [...previous, stream.id],
               );
             };
-    
+
             return (
-              <div 
-                key={index} 
+              <div
+                key={index}
                 className={`stream-chip ${isSelected ? 'selected' : ''}`}
                 onClick={toggleStream}
                 onKeyDown={(event) => {
@@ -460,7 +557,9 @@ const Dashboard = ({ datasetId }) => {
                 aria-pressed={isSelected}
               >
                 {isSelected && <span className="checkmark" aria-hidden="true">&#10003;</span>}
+
                 <span className="stream-name">{displayName}</span>
+
                 {stream.unit && <span className="stream-unit">({stream.unit})</span>}
               </div>
             );
@@ -481,8 +580,8 @@ const Dashboard = ({ datasetId }) => {
         <div className="controls-row">
 
           {/* SELECT STREAMS */}
-          <div className="control-item streams-control">
 
+          <div className="control-item streams-control">
             <div className="control-label">
               Select Streams
             </div>
@@ -493,12 +592,11 @@ const Dashboard = ({ datasetId }) => {
               selectedStreams={selectedStreams}
               setSelectedStreams={setSelectedStreams}
             />
-
           </div>
 
           {/* TIME INTERVAL */}
-          <div className="control-item interval-control">
 
+          <div className="control-item interval-control">
             <div className="control-label">
               Time Interval
             </div>
@@ -508,12 +606,11 @@ const Dashboard = ({ datasetId }) => {
               selectedInterval={selectedInterval}
               setSelectedInterval={setSelectedInterval}
             />
-
           </div>
 
           {/* TIME RANGE */}
-          <div className="control-item range-control">
 
+          <div className="control-item range-control">
             <div className="control-label">
               Time Range
             </div>
@@ -547,7 +644,6 @@ const Dashboard = ({ datasetId }) => {
 
               {showTimePanel && (
                 <div className="time-range-overlay">
-
                   <TimeRangePanel
                     timeOptions={timeOptions}
                     selectedTimeStart={selectedTimeStart}
@@ -560,17 +656,15 @@ const Dashboard = ({ datasetId }) => {
                     setRelativeRange={setRelativeRange}
                     onAnalyze={handleSubmit}
                   />
-
                 </div>
               )}
 
             </div>
-
           </div>
 
           {/* REFRESH */}
-          <div className="refresh-control">
 
+          <div className="refresh-control">
             <button
               type="button"
               className="refresh-control-button"
@@ -584,12 +678,11 @@ const Dashboard = ({ datasetId }) => {
                 Reset
               </span>
             </button>
-
           </div>
 
           {/* RUN ANALYSIS */}
-          <div className="run-analysis-control">
 
+          <div className="run-analysis-control">
             <button
               type="button"
               className="run-analysis-btn"
@@ -603,11 +696,9 @@ const Dashboard = ({ datasetId }) => {
                 ? "Running Analysis..."
                 : "Run Analysis"}
             </button>
-
           </div>
 
         </div>
-
       </section>
 
       {/* =====================================================
@@ -653,14 +744,29 @@ const Dashboard = ({ datasetId }) => {
         streamLabels={streamLabels}
         summary={analysisResult?.summary ?? null}
       />
+
+      {/* Analysis History */}
+
+      <AnalysisHistory
+        history={analysisHistory}
+        loading={historyLoading}
+        error={historyError}
+        pagination={historyPagination}
+        onPageChange={handleHistoryPageChange}
+      />
+
       <div className="chart-analysis-grid">
+
         <section
           ref={sensorTimelineRef}
           className="dashboard-section chart-analysis-card sensor-timeline-card"
         >
+
           <div className="sensor-timeline-header">
+
             <h3 className="section-title chart-section-title">
               Sensor Timeline
+
               {selectedStreams.length >= 2 && (
                 <span> (normalised view)</span>
               )}
@@ -675,6 +781,7 @@ const Dashboard = ({ datasetId }) => {
                 Clear {streamLabels[focusedStream] || focusedStream} highlight
               </button>
             )}
+
           </div>
 
           <p className="sensor-timeline-description">
@@ -690,23 +797,27 @@ const Dashboard = ({ datasetId }) => {
             alerts={analysisResult?.alerts ?? []}
             highlightedStream={focusedStream}
           />
+
         </section>
 
       </div>
-      <section className="dashboard-section">
-        <RelationshipChangesTimeline 
 
-        selectedStreams={selectedStreams}
-        alerts={analysisResult?.alerts ?? []}
-        streamLabels={streamLabels}
-        startTime={visibleStartTime}
-        endTime={visibleEndTime}
+      <section className="dashboard-section">
+
+        <RelationshipChangesTimeline
+          selectedStreams={selectedStreams}
+          alerts={analysisResult?.alerts ?? []}
+          streamLabels={streamLabels}
+          startTime={visibleStartTime}
+          endTime={visibleEndTime}
         />
+
       </section>
 
-      
       <section className="developer-status-bar">
+
         <div className="developer-status-left">
+
           <span
             className={`server-status-dot ${
               serverStatus === "good"
@@ -718,6 +829,7 @@ const Dashboard = ({ datasetId }) => {
           />
 
           <div className="developer-status-text">
+
             <span className="developer-status-label">
               System status
             </span>
@@ -729,6 +841,7 @@ const Dashboard = ({ datasetId }) => {
                   ? "Unavailable"
                   : "Checking..."}
             </span>
+
           </div>
         </div>
 
@@ -740,9 +853,12 @@ const Dashboard = ({ datasetId }) => {
           }
         >
           Developer metrics
+
           <span aria-hidden="true">→</span>
         </button>
+
       </section>
+
     </div>
   );
 };

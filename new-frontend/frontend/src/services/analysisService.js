@@ -58,3 +58,42 @@ export const runAnalysis = async ({
 
   return result;
 };
+
+
+export const getAnalysisHistory = async ({
+  datasetId,
+  limit = 20,
+  offset = 0,
+} = {}) => {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+
+  if (datasetId) {
+    params.set('datasetId', String(datasetId));
+  }
+
+  const response = await authenticatedFetch(
+    `${API_BASE_URL}/analysis-history?${params.toString()}`
+  );
+
+  let result;
+
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error(
+      `Failed to retrieve analysis history (HTTP ${response.status}).`
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      result?.error ||
+      `Failed to retrieve analysis history (HTTP ${response.status}).`
+    );
+  }
+
+  return result;
+};
