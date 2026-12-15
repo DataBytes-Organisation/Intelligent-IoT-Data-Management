@@ -1,0 +1,219 @@
+
+.analysis-history-panel {
+  margin-top: 1.5rem;
+  padding: 1.5rem;
+  background: #ffffff;
+  border: 1px solid #dbe7f5;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+
+.analysis-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.analysis-history-title {
+  margin: 0 0 0.4rem;
+  color: #0f172a;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.analysis-history-description {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.analysis-history-count {
+  padding: 0.45rem 0.75rem;
+  background: #eff6ff;
+  color: #1e40af;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.analysis-history-state {
+  padding: 1.25rem;
+  color: #64748b;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  line-height: 1.6;
+}
+
+.analysis-history-error {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.analysis-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.analysis-history-card {
+  padding: 1.1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.analysis-history-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.analysis-history-card-header h4 {
+  margin: 0 0 0.5rem;
+  color: #0f172a;
+  font-size: 0.95rem;
+}
+
+.analysis-history-status {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.analysis-history-status.status-success {
+  color: #166534;
+}
+
+.analysis-history-status.status-partial {
+  color: #92400e;
+}
+
+.analysis-history-status.status-failed {
+  color: #991b1b;
+}
+
+.analysis-history-toggle,
+.analysis-history-pagination button {
+  padding: 0.55rem 0.85rem;
+  color: #1d4ed8;
+  background: #ffffff;
+  border: 1px solid #bfdbfe;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.analysis-history-toggle:hover,
+.analysis-history-pagination button:not(:disabled):hover {
+  background: #eff6ff;
+}
+
+.analysis-history-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
+  margin: 1rem 0;
+}
+
+.analysis-history-metrics div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.analysis-history-metrics strong {
+  color: #0f172a;
+  font-size: 1.25rem;
+}
+
+.analysis-history-metrics span {
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.analysis-history-summary {
+  margin: 0;
+  color: #334155;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.analysis-history-details {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #e2e8f0;
+}
+
+.analysis-history-details h5 {
+  margin: 0 0 0.6rem;
+  color: #0f172a;
+  font-size: 0.9rem;
+}
+
+.analysis-history-details pre {
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.85rem;
+  background: #f1f5f9;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.analysis-history-details ul {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: #475569;
+}
+
+.analysis-history-details li {
+  margin-bottom: 0.75rem;
+  line-height: 1.5;
+}
+
+.analysis-history-details li p {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+}
+
+.analysis-history-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.25rem;
+  color: #64748b;
+  font-size: 0.85rem;
+}
+
+.analysis-history-pagination button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .analysis-history-panel {
+    padding: 1rem;
+  }
+
+  .analysis-history-card {
+    padding: 0.9rem;
+  }
+
+  .analysis-history-pagination {
+    gap: 0.6rem;
+  }
+}
+

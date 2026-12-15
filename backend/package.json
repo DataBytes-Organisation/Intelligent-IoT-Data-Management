@@ -14,7 +14,8 @@
     "migrate:thingspeak-owner": "node scripts/migrate-thingspeak-owner.js",
     "cleanup:expired-datasets": "node scripts/cleanup-expired-datasets.js",
     "test:integration": "node --test test/integration/*.test.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "migrate:analysis-runs": "node scripts/migrate-analysis-runs.js"
   },
   "keywords": [],
   "author": "",

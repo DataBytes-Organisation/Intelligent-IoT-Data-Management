@@ -321,17 +321,23 @@ async function runAnalysis(request, userId) {
     );
   }
 
-  // Step 3: Save generated alerts permanently in PostgreSQL.
-  const savedAlerts = await analyticsAlertRepository.createMany({
-    alerts: analyticsResponse.alerts,
+  // Step 3: Save the complete analysis run and its alerts.
+  const savedAnalysis = await analyticsAlertRepository.createAnalysisRun({
+    analyticsResponse,
     userId,
     datasetId: Array.isArray(request.data) ? null : request.datasetId,
+    analysisConfig: {
+      entity_id: payload.entity_id,
+      model: payload.model,
+      correlation: payload.correlation,
+    },
   });
 
-  // Step 4: Return alerts with their permanent database IDs.
+  // Step 4: Return the analysis result with permanent database IDs.
   return {
     ...analyticsResponse,
-    alerts: savedAlerts,
+    analysis_run_id: savedAnalysis.run.id,
+    alerts: savedAnalysis.alerts,
   };
 }
 

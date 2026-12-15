@@ -1,6 +1,17 @@
+require('dotenv').config({
+  path: require('path').resolve(__dirname, '../.env'),
+});
+
+if (!process.env.TEST_DATABASE_URL) {
+  throw new Error('TEST_DATABASE_URL is not configured.');
+}
+
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const test = require('node:test');
+const { randomUUID } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET ||= 'test-only-secret-not-for-production';
@@ -8,6 +19,7 @@ process.env.JWT_SECRET ||= 'test-only-secret-not-for-production';
 const app = require('../src/app');
 const db = require('../src/db/pool');
 const datasetRepository = require('../src/repositories/datasetRepository');
+const analyticsAlertRepository = require('../src/repositories/analyticsAlertRepository');
 const timeseriesService = require('../src/services/timeseriesService');
 const {
   buildAnalyticsPayload,
@@ -240,11 +252,16 @@ test('protected dataset, series, and analysis routes reject requests without an 
   }
 });
 
-test('POST /api/analyse normalises Backend data and returns the AIntl response', async () => {
+
+test('POST /api/analyse normalises Backend data and persists the analysis run and alerts', async () => {
   let receivedPayload;
+  let userId;
+  let datasetId;
+
   const analyticsServer = http.createServer((req, res) => {
     assert.equal(req.method, 'POST');
     assert.equal(req.url, '/analytics/analyze');
+
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
     req.on('end', () => {
@@ -253,65 +270,398 @@ test('POST /api/analyse normalises Backend data and returns the AIntl response',
       res.end(JSON.stringify({
         status: 'success',
         generated_at: '2026-08-27T00:00:00.000Z',
-        alerts: [],
-        summary: { processed_items: 2, alert_count: 0 },
+        alerts: [
+          {
+            timestamp: '2026-08-27T00:00:00.000Z',
+            alert_type: 'POINTWISE_ANOMALY',
+            target: {
+              entity: 'thingspeak-12397',
+              metric: 'temperature',
+            },
+            method: 'isolationforest',
+            score: 0.98,
+            severity: 'high',
+            message: 'Temperature anomaly detected',
+            source: {
+              component: 'pointwise_anomaly',
+              metric: 'temperature',
+            },
+          },
+        ],
+        summary: { processed_items: 2, alert_count: 1 },
         errors: [],
       }));
     });
   });
+
   const analyticsPort = await listen(analyticsServer);
   const backendServer = http.createServer(app);
   const backendPort = await listen(backendServer);
+
   const originalUrl = process.env.ANALYTICS_SERVICE_URL;
   const originalSeriesLoader = timeseriesService.getWideEntriesForDatasetId;
   const originalFindById = datasetRepository.findById;
-  process.env.ANALYTICS_SERVICE_URL = `http://127.0.0.1:${analyticsPort}`;
-  timeseriesService.getWideEntriesForDatasetId = async () => [
-    { created_at: '2026-08-27T00:00:00.000Z', entry_id: 1, field3: '50.5', field4: '24.2', field6: '29.91' },
-    { created_at: '2026-08-27T00:01:00.000Z', entry_id: 2, field3: '51.0', field4: '24.4', field6: '29.92' },
-  ];
-  datasetRepository.findById = async () => ({
-    id: 42,
-    name: 'thingspeak-12397',
-    mappings: [
-      { storageField: 'field3', sourceField: 'humidity' },
-      { storageField: 'field4', sourceField: 'temperature' },
-      { storageField: 'field6', sourceField: 'pressure' },
-    ],
-  });
 
   try {
+    userId = randomUUID();
+
+    await db.query(
+      `INSERT INTO auth_users (id, email, password_hash)
+       VALUES ($1, $2, $3)`,
+      [userId, `${userId}@example.test`, 'integration-test-only']
+    );
+
+    const dataset = await datasetRepository.create({
+      name: `analysis-history-test-${randomUUID()}`,
+      userId,
+    });
+    datasetId = dataset.id;
+
+    process.env.ANALYTICS_SERVICE_URL = `http://127.0.0.1:${analyticsPort}`;
+
+    timeseriesService.getWideEntriesForDatasetId = async () => [
+      {
+        created_at: '2026-08-27T00:00:00.000Z',
+        entry_id: 1,
+        field3: '50.5',
+        field4: '24.2',
+        field6: '29.91',
+      },
+      {
+        created_at: '2026-08-27T00:01:00.000Z',
+        entry_id: 2,
+        field3: '51.0',
+        field4: '24.4',
+        field6: '29.92',
+      },
+    ];
+
+    datasetRepository.findById = async () => ({
+      id: datasetId,
+      name: 'thingspeak-12397',
+      mappings: [
+        { storageField: 'field3', sourceField: 'humidity' },
+        { storageField: 'field4', sourceField: 'temperature' },
+        { storageField: 'field6', sourceField: 'pressure' },
+      ],
+    });
+
     const response = await fetch(`http://127.0.0.1:${backendPort}/api/analyse`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...authHeaders() },
+      headers: {
+        'content-type': 'application/json',
+        ...authHeaders(userId),
+      },
       body: JSON.stringify({
-        datasetId: 42,
+        datasetId,
         model: { metric: 'temperature' },
         correlation: { streams: ['temperature', 'humidity'] },
       }),
     });
+
     const body = await response.json();
 
     assert.equal(response.status, 200);
     assert.equal(body.status, 'success');
     assert.equal(body.summary.processed_items, 2);
+    assert.equal(body.summary.alert_count, 1);
+    assert.equal(typeof body.analysis_run_id, 'string');
+    assert.equal(body.alerts.length, 1);
+    assert.equal(body.alerts[0].analysis_run_id, body.analysis_run_id);
+
     assert.deepEqual(receivedPayload, {
       entity_id: 'thingspeak-12397',
       timestamp_col: 'timestamp',
       data: [
-        { timestamp: '2026-08-27T00:00:00.000Z', humidity: 50.5, temperature: 24.2, pressure: 1012.8692490000001 },
-        { timestamp: '2026-08-27T00:01:00.000Z', humidity: 51, temperature: 24.4, pressure: 1013.2078880000001 },
+        {
+          timestamp: '2026-08-27T00:00:00.000Z',
+          humidity: 50.5,
+          temperature: 24.2,
+          pressure: 1012.8692490000001,
+        },
+        {
+          timestamp: '2026-08-27T00:01:00.000Z',
+          humidity: 51,
+          temperature: 24.4,
+          pressure: 1013.2078880000001,
+        },
       ],
-      model: { detector: 'isolationforest', metric: 'temperature', parameters: {} },
-      correlation: { streams: ['temperature', 'humidity'], window_size: 20, step_size: 10, method: 'pearson' },
+      model: {
+        detector: 'isolationforest',
+        metric: 'temperature',
+        parameters: {},
+      },
+      correlation: {
+        streams: ['temperature', 'humidity'],
+        window_size: 20,
+        step_size: 10,
+        method: 'pearson',
+      },
     });
+
+    const runResult = await db.query(
+      `SELECT id, user_id, dataset_id, status, processed_items,
+              alert_count, summary, analysis_config, result_data
+       FROM analysis_runs
+       WHERE id = $1 AND user_id = $2`,
+      [body.analysis_run_id, userId]
+    );
+
+    assert.equal(runResult.rows.length, 1);
+
+    const savedRun = runResult.rows[0];
+    assert.equal(savedRun.user_id, userId);
+    assert.equal(savedRun.dataset_id, datasetId);
+    assert.equal(savedRun.status, 'success');
+    assert.equal(savedRun.processed_items, 2);
+    assert.equal(savedRun.alert_count, 1);
+    assert.equal(savedRun.analysis_config.entity_id, 'thingspeak-12397');
+    assert.equal(savedRun.result_data.alerts.length, 1);
+
+    const alertResult = await db.query(
+      `SELECT id, user_id, dataset_id, analysis_run_id,
+              alert_type, message, alert_data
+       FROM analytics_alerts
+       WHERE analysis_run_id = $1 AND user_id = $2`,
+      [body.analysis_run_id, userId]
+    );
+
+    assert.equal(alertResult.rows.length, 1);
+
+    const savedAlert = alertResult.rows[0];
+    assert.equal(savedAlert.user_id, userId);
+    assert.equal(savedAlert.dataset_id, datasetId);
+    assert.equal(savedAlert.analysis_run_id, body.analysis_run_id);
+    assert.equal(savedAlert.alert_type, 'POINTWISE_ANOMALY');
+    assert.equal(savedAlert.message, 'Temperature anomaly detected');
+    assert.equal(savedAlert.alert_data.analysis_run_id, body.analysis_run_id);
+    assert.equal(savedAlert.alert_data.alert_id, savedAlert.id);
   } finally {
     timeseriesService.getWideEntriesForDatasetId = originalSeriesLoader;
     datasetRepository.findById = originalFindById;
-    if (originalUrl === undefined) delete process.env.ANALYTICS_SERVICE_URL;
-    else process.env.ANALYTICS_SERVICE_URL = originalUrl;
-    await close(backendServer);
-    await close(analyticsServer);
+
+    if (originalUrl === undefined) {
+      delete process.env.ANALYTICS_SERVICE_URL;
+    } else {
+      process.env.ANALYTICS_SERVICE_URL = originalUrl;
+    }
+
+    try {
+      if (userId) {
+        await db.query('DELETE FROM analytics_alerts WHERE user_id = $1', [userId]);
+        await db.query('DELETE FROM analysis_runs WHERE user_id = $1', [userId]);
+      }
+
+      if (datasetId) {
+        await db.query('DELETE FROM datasets WHERE id = $1', [datasetId]);
+      }
+
+      if (userId) {
+        await db.query('DELETE FROM auth_users WHERE id = $1', [userId]);
+      }
+    } finally {
+      await close(backendServer);
+      await close(analyticsServer);
+    }
+  }
+});
+
+
+test('GET /api/analysis-history returns only the authenticated user’s runs with alerts, filtering and pagination', async () => {
+  let userId;
+  let otherUserId;
+  const datasetIds = [];
+
+  const backendServer = http.createServer(app);
+  const backendPort = await listen(backendServer);
+
+  const createUser = async () => {
+    const id = randomUUID();
+
+    await db.query(
+      `INSERT INTO auth_users (id, email, password_hash)
+       VALUES ($1, $2, $3)`,
+      [id, `${id}@example.test`, 'integration-test-only']
+    );
+
+    return id;
+  };
+
+  const createDataset = async (ownerId) => {
+    const dataset = await datasetRepository.create({
+      name: `history-test-${randomUUID()}`,
+      userId: ownerId,
+    });
+
+    datasetIds.push(dataset.id);
+    return dataset.id;
+  };
+
+  const createRun = async ({
+    ownerId,
+    datasetId,
+    generatedAt,
+    message,
+  }) => {
+    return analyticsAlertRepository.createAnalysisRun({
+      userId: ownerId,
+      datasetId,
+      analysisConfig: {
+        model: { metric: 'temperature' },
+      },
+      analyticsResponse: {
+        status: 'success',
+        generated_at: generatedAt,
+        alerts: [
+          {
+            timestamp: generatedAt,
+            alert_type: 'POINTWISE_ANOMALY',
+            target: { metric: 'temperature' },
+            method: 'isolationforest',
+            score: 0.98,
+            severity: 'high',
+            message,
+            source: { component: 'pointwise_anomaly' },
+          },
+        ],
+        summary: {
+          processed_items: 2,
+          alert_count: 1,
+        },
+        errors: [],
+      },
+    });
+  };
+
+  try {
+    userId = await createUser();
+    otherUserId = await createUser();
+
+    const datasetOne = await createDataset(userId);
+    const datasetTwo = await createDataset(userId);
+    const otherDataset = await createDataset(otherUserId);
+
+    await createRun({
+      ownerId: userId,
+      datasetId: datasetOne,
+      generatedAt: '2026-08-27T00:00:00.000Z',
+      message: 'First temperature anomaly',
+    });
+
+    await createRun({
+      ownerId: userId,
+      datasetId: datasetTwo,
+      generatedAt: '2026-08-28T00:00:00.000Z',
+      message: 'Second temperature anomaly',
+    });
+
+    await createRun({
+      ownerId: userId,
+      datasetId: datasetOne,
+      generatedAt: '2026-08-29T00:00:00.000Z',
+      message: 'Third temperature anomaly',
+    });
+
+    await createRun({
+      ownerId: otherUserId,
+      datasetId: otherDataset,
+      generatedAt: '2026-08-30T00:00:00.000Z',
+      message: 'Another user’s anomaly',
+    });
+
+    // Verify user isolation and pagination.
+    const firstResponse = await fetch(
+      `http://127.0.0.1:${backendPort}/api/analysis-history?limit=2&offset=0`,
+      { headers: authHeaders(userId) }
+    );
+
+    assert.equal(firstResponse.status, 200);
+
+    const firstBody = await firstResponse.json();
+
+    assert.equal(firstBody.pagination.total, 3);
+    assert.equal(firstBody.pagination.limit, 2);
+    assert.equal(firstBody.pagination.offset, 0);
+    assert.equal(firstBody.runs.length, 2);
+
+    assert.deepEqual(
+      firstBody.runs.map((run) => run.alerts[0].message),
+      [
+        'Third temperature anomaly',
+        'Second temperature anomaly',
+      ]
+    );
+
+    for (const run of firstBody.runs) {
+      assert.equal(run.user_id, userId);
+      assert.equal(run.alerts.length, 1);
+      assert.equal(run.alert_count, 1);
+      assert.equal(run.summary.processed_items, 2);
+    }
+
+    // Verify the next page.
+    const secondResponse = await fetch(
+      `http://127.0.0.1:${backendPort}/api/analysis-history?limit=2&offset=2`,
+      { headers: authHeaders(userId) }
+    );
+
+    assert.equal(secondResponse.status, 200);
+
+    const secondBody = await secondResponse.json();
+
+    assert.equal(secondBody.pagination.total, 3);
+    assert.equal(secondBody.runs.length, 1);
+    assert.equal(
+      secondBody.runs[0].alerts[0].message,
+      'First temperature anomaly'
+    );
+
+    // Verify dataset filtering.
+    const datasetResponse = await fetch(
+      `http://127.0.0.1:${backendPort}/api/analysis-history?datasetId=${datasetOne}`,
+      { headers: authHeaders(userId) }
+    );
+
+    assert.equal(datasetResponse.status, 200);
+
+    const datasetBody = await datasetResponse.json();
+
+    assert.equal(datasetBody.pagination.total, 2);
+    assert.equal(datasetBody.runs.length, 2);
+
+    for (const run of datasetBody.runs) {
+      assert.equal(run.dataset_id, datasetOne);
+    }
+  } finally {
+    try {
+      for (const id of [userId, otherUserId].filter(Boolean)) {
+        await db.query(
+          'DELETE FROM analytics_alerts WHERE user_id = $1',
+          [id]
+        );
+
+        await db.query(
+          'DELETE FROM analysis_runs WHERE user_id = $1',
+          [id]
+        );
+      }
+
+      if (datasetIds.length > 0) {
+        await db.query(
+          'DELETE FROM datasets WHERE id = ANY($1::integer[])',
+          [datasetIds]
+        );
+      }
+
+      for (const id of [userId, otherUserId].filter(Boolean)) {
+        await db.query(
+          'DELETE FROM auth_users WHERE id = $1',
+          [id]
+        );
+      }
+    } finally {
+      await close(backendServer);
+    }
   }
 });
 
